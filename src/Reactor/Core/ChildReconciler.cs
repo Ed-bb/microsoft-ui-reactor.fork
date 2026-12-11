@@ -157,7 +157,7 @@ internal static class ChildReconciler
                 if (ctrl is not null)
                 {
                     children.Insert(live, ctrl);
-                    ApplyAmbientEnterIfActive(ctrl, newEl, ambientKind);
+                    ApplyAmbientEnterIfActive(ctrl, newEl, ambientKind, reconciler);
                     live++;
                 }
                 ni++;
@@ -287,7 +287,7 @@ internal static class ChildReconciler
             if (ctrl is not null)
             {
                 children.Insert(children.Count, ctrl);
-                ApplyAmbientEnterIfActive(ctrl, newChildren[i], ambientKind);
+                ApplyAmbientEnterIfActive(ctrl, newChildren[i], ambientKind, reconciler);
             }
         }
     }
@@ -371,9 +371,10 @@ internal static class ChildReconciler
                 // hazard as Tag). Fetch the control once for either need.
                 if ((newEl.HasCallbacks
                         || Reconciler.IsFlyoutDecorator(newEl)
-                        || Reconciler.HasGestureOrDragSlots(newEl.Modifiers)
-                        || Reconciler.HasGestureOrDragSlots(oldEl.Modifiers)
-                        || Reconciler.CallSiteChangedOnSkip(oldEl, newEl))
+                        || GestureDispatch.HasGestureOrDragSlots(newEl.Modifiers)
+                        || GestureDispatch.HasGestureOrDragSlots(oldEl.Modifiers)
+                        || Reconciler.CallSiteChangedOnSkip(oldEl, newEl)
+                        || Reconciler.KeyframesRebuiltOnSkip(oldEl, newEl))
                     && (existingControl ??= children.Get(i)) is FrameworkElement fe)
                 {
                     reconciler.RefreshSkippedChildState(fe, oldEl, newEl);
@@ -385,12 +386,12 @@ internal static class ChildReconciler
         if (reconciler.CanUpdate(oldEl, newEl))
         {
             existingControl ??= children.Get(i);
-            var replacement = reconciler.UpdateChildTracked(oldEl, newEl, existingControl, requestRerender, out var unmountedByUpdate);
+            var replacement = reconciler.UpdateChildTracked(oldEl, newEl, existingControl, requestRerender, out var unmountedByUpdate, childIndex: i);
             if (replacement is not null)
             {
                 // Child type changed at runtime — replace in place
                 if (!unmountedByUpdate) reconciler.UnmountChild(existingControl);
-                children.Replace(i, replacement);
+                children.ReplaceUnmounted(i, existingControl, replacement);
             }
             return false;
         }
@@ -658,9 +659,10 @@ internal static class ChildReconciler
                 // (excluded from the skip predicate). Fetch the control once.
                 if ((newEl.HasCallbacks
                         || Reconciler.IsFlyoutDecorator(newEl)
-                        || Reconciler.HasGestureOrDragSlots(newEl.Modifiers)
-                        || Reconciler.HasGestureOrDragSlots(oldEl.Modifiers)
-                        || Reconciler.CallSiteChangedOnSkip(oldEl, newEl))
+                        || GestureDispatch.HasGestureOrDragSlots(newEl.Modifiers)
+                        || GestureDispatch.HasGestureOrDragSlots(oldEl.Modifiers)
+                        || Reconciler.CallSiteChangedOnSkip(oldEl, newEl)
+                        || Reconciler.KeyframesRebuiltOnSkip(oldEl, newEl))
                     && map.At(prefixLen) < childCount
                     && (existingControl ??= map.ControlAt(prefixLen)) is FrameworkElement fe)
                 {
@@ -675,11 +677,11 @@ internal static class ChildReconciler
             if (panelIdx < childCount)
             {
                 existingControl ??= map.ControlAt(prefixLen);
-                var replacement = reconciler.UpdateChildTracked(oldEl, newEl, existingControl, requestRerender, out var unmountedByUpdate);
+                var replacement = reconciler.UpdateChildTracked(oldEl, newEl, existingControl, requestRerender, out var unmountedByUpdate, childIndex: prefixLen);
                 if (replacement is not null)
                 {
                     if (!unmountedByUpdate) reconciler.UnmountChild(existingControl);
-                    children.Replace(panelIdx, replacement);
+                    children.ReplaceUnmounted(panelIdx, existingControl, replacement);
                 }
             }
             prefixLen++;
@@ -712,9 +714,10 @@ internal static class ChildReconciler
                 // #721 — refresh Tag + cached gesture/drag dispatch closures on skip.
                 if ((newEl.HasCallbacks
                         || Reconciler.IsFlyoutDecorator(newEl)
-                        || Reconciler.HasGestureOrDragSlots(newEl.Modifiers)
-                        || Reconciler.HasGestureOrDragSlots(oldEl.Modifiers)
-                        || Reconciler.CallSiteChangedOnSkip(oldEl, newEl))
+                        || GestureDispatch.HasGestureOrDragSlots(newEl.Modifiers)
+                        || GestureDispatch.HasGestureOrDragSlots(oldEl.Modifiers)
+                        || Reconciler.CallSiteChangedOnSkip(oldEl, newEl)
+                        || Reconciler.KeyframesRebuiltOnSkip(oldEl, newEl))
                     && map.At(oldIdx) >= 0
                     && map.At(oldIdx) < childCount
                     && (existingControl ??= map.ControlAt(oldIdx)) is FrameworkElement fe)
@@ -729,11 +732,11 @@ internal static class ChildReconciler
             if (panelIdx >= 0 && panelIdx < childCount)
             {
                 existingControl ??= map.ControlAt(oldIdx);
-                var replacement = reconciler.UpdateChildTracked(oldEl, newEl, existingControl, requestRerender, out var unmountedByUpdate);
+                var replacement = reconciler.UpdateChildTracked(oldEl, newEl, existingControl, requestRerender, out var unmountedByUpdate, childIndex: newIdx);
                 if (replacement is not null)
                 {
                     if (!unmountedByUpdate) reconciler.UnmountChild(existingControl);
-                    children.Replace(panelIdx, replacement);
+                    children.ReplaceUnmounted(panelIdx, existingControl, replacement);
                 }
             }
             suffixLen++;
@@ -764,7 +767,7 @@ internal static class ChildReconciler
                 if (ctrl is not null)
                 {
                     children.Insert(panelIndex++, ctrl);
-                    ApplyAmbientEnterIfActive(ctrl, newChildren[newStart + i], ambientKind);
+                    ApplyAmbientEnterIfActive(ctrl, newChildren[newStart + i], ambientKind, reconciler);
                 }
             }
             return;
@@ -1098,7 +1101,7 @@ internal static class ChildReconciler
             var ctrl = _reconciler.Mount(_newChildren[_newStart + newIdx], _requestRerender);
             if (ctrl is null) return false;
             _children.Insert(panelIdx, ctrl);
-            ApplyAmbientEnterIfActive(ctrl, _newChildren[_newStart + newIdx], _ambientKind);
+            ApplyAmbientEnterIfActive(ctrl, _newChildren[_newStart + newIdx], _ambientKind, _reconciler);
             return true;
         }
 
@@ -1130,11 +1133,12 @@ internal static class ChildReconciler
                 _newChildren[_newStart + newIdx],
                 existing,
                 _requestRerender,
-                out var unmountedByUpdate);
+                out var unmountedByUpdate,
+                childIndex: _newStart + newIdx);
             if (replacement is not null)
             {
                 if (!unmountedByUpdate) _reconciler.UnmountChild(existing);
-                _children.Replace(panelIdx, replacement);
+                _children.ReplaceUnmounted(panelIdx, existing, replacement);
             }
         }
     }
@@ -1348,11 +1352,11 @@ internal static class ChildReconciler
     /// continue to win when set; this is purely a default for the
     /// transactional case.
     /// </summary>
-    private static void ApplyAmbientEnterIfActive(UIElement ctrl, Element element, AnimationKind? ambientKind)
+    private static void ApplyAmbientEnterIfActive(UIElement ctrl, Element element, AnimationKind? ambientKind, Reconciler reconciler)
     {
         if (ambientKind is not { } kind) return;
         if (element.ElementTransition is not null) return;
-        Reconciler.ApplyAmbientEnterAnimation(ctrl, kind);
+        Reconciler.ApplyAmbientEnterAnimation(ctrl, kind, reconciler);
     }
 
     /// <summary>
@@ -1368,11 +1372,10 @@ internal static class ChildReconciler
         try
         {
             var visual = Animation.AnimationHelper.GetElementVisual(ctrl);
-            var compositor = visual.Compositor;
-            var anim = Animation.AnimationHelper.CreateVector3ImplicitAnimation(compositor, "Offset", curve);
-            var coll = compositor.CreateImplicitAnimationCollection();
-            coll["Offset"] = anim;
-            visual.ImplicitAnimations = coll;
+            var anim = Animation.AnimationHelper.CreateVector3ImplicitAnimation(visual.Compositor, "Offset", curve);
+            // A declared layout, .Animate() or transition Offset key wins over the ambient move,
+            // and the element's other keys stay (spec 066 §6).
+            Animation.ImplicitAnimationSlots.Claim(ctrl, "Offset", Animation.ImplicitFeature.Move, 0, anim);
         }
         catch
         {

@@ -115,6 +115,8 @@ internal static class FixtureRegistry
         ("Markdown_HeadingsAndFormatting", static ctx => MarkdownFixtures.HeadingsAndFormatting(ctx)),
         ("Markdown_CodeBlockAndLinks", static ctx => MarkdownFixtures.CodeBlockAndLinks(ctx)),
         ("Markdown_Selection_InputProof", static ctx => Factories.Component<MarkdownSelectionInputFixture>()),
+        ("Markdown_Selection_Edges_Modern", static ctx => Factories.Component<MarkdownSelectionEdgesFixture, bool>(true)),
+        ("Markdown_Selection_Edges_Legacy", static ctx => Factories.Component<MarkdownSelectionEdgesFixture, bool>(false)),
 
         // D3 Charts
         ("D3_LineChart", static ctx => D3Fixtures.LineChart(ctx)),
@@ -174,6 +176,14 @@ internal static class FixtureRegistry
         ("Gesture_LongPress", static ctx => GestureE2EFixtures.LongPressTest(ctx)),
         ("DragDrop_TypedReorder", static ctx => DragDropE2EFixtures.TypedReorderTest(ctx)),
         ("DragDrop_TextFormat", static ctx => DragDropE2EFixtures.TextFormatTest(ctx)),
+
+        // Toolkit gallery pages, with read-only native observations for real-input tests.
+        ("ToolkitInput_RangeSelector", static _ => ToolkitInputFixtures.Build("range")),
+        ("ToolkitInput_RichSuggestBox", static _ => ToolkitInputFixtures.Build("rsb")),
+        ("ToolkitInput_TokenizingTextBox", static _ => ToolkitInputFixtures.Build("tokens")),
+        ("ToolkitInput_ContentSizer", static _ => ToolkitInputFixtures.Build("csz")),
+        ("ToolkitInput_PropertySizer", static _ => ToolkitInputFixtures.Build("psz")),
+        ("ToolkitInput_GridSplitter", static _ => ToolkitInputFixtures.Build("splitter")),
 
         // Devtools UX (spec 028 — E2E validation)
         ("DevtoolsUx_MenuAndToggle", static ctx => DevtoolsUxFixtures.DevtoolsUxTest(ctx)),
